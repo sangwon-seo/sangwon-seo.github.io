@@ -1,0 +1,138 @@
+---
+layout: default
+title: CV
+permalink: /cv
+---
+
+<div class="cv-container" id="cv-container">
+  <p class="cv-download">
+    <a href="/assets/Sangwon_CV.pdf" target="_blank" rel="noopener">Download CV (PDF)</a>
+  </p>
+
+  <object class="cv-embed" data="/assets/Sangwon_CV.pdf" type="application/pdf">
+    <p>
+      Unable to display PDF file.
+      <a href="/assets/Sangwon_CV.pdf" target="_blank" rel="noopener">Download CV</a>
+    </p>
+  </object>
+
+  <div class="cv-mobile-viewer" id="cv-mobile-viewer">
+    <p class="cv-status" id="cv-status">Loading CV...</p>
+    <div class="cv-pages" id="cv-pages"></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var PDF_URL = "{{ '/assets/Sangwon_CV.pdf' | relative_url }}";
+  var PDFJS_VERSION = "3.11.174";
+  var PDFJS_BASE = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/" + PDFJS_VERSION + "/";
+
+  var container = document.getElementById("cv-container");
+  var pagesEl = document.getElementById("cv-pages");
+  var statusEl = document.getElementById("cv-status");
+  var mq = window.matchMedia("(max-width: 768px)");
+  var isIOS =
+    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+  if (isIOS) {
+    container.classList.add("cv-use-pdfjs");
+  }
+
+  var loaded = false;
+
+  function loadScript(src) {
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement("script");
+      s.src = src;
+      s.onload = resolve;
+      s.onerror = reject;
+      document.head.appendChild(s);
+    });
+  }
+
+  function isSafeHref(url) {
+    return /^(https?:|mailto:)/i.test(url);
+  }
+
+  async function renderPdf() {
+    if (loaded) return;
+    loaded = true;
+
+    try {
+      await loadScript(PDFJS_BASE + "pdf.min.js");
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_BASE + "pdf.worker.min.js";
+
+      var pdf = await window.pdfjsLib.getDocument(PDF_URL).promise;
+      var containerWidth = pagesEl.clientWidth || Math.min(window.innerWidth - 30, 740);
+      var outputScale = Math.min(Math.max(window.devicePixelRatio || 1, 2), 3);
+
+      statusEl.style.display = "none";
+
+      for (var pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+        var page = await pdf.getPage(pageNum);
+        var baseViewport = page.getViewport({ scale: 1 });
+        var scale = containerWidth / baseViewport.width;
+        var viewport = page.getViewport({ scale: scale });
+
+        var pageWrap = document.createElement("div");
+        pageWrap.className = "cv-page";
+
+        var canvas = document.createElement("canvas");
+        canvas.width = Math.floor(viewport.width * outputScale);
+        canvas.height = Math.floor(viewport.height * outputScale);
+        canvas.className = "cv-page-canvas";
+        pageWrap.appendChild(canvas);
+
+        var ctx = canvas.getContext("2d");
+        await page.render({
+          canvasContext: ctx,
+          viewport: viewport,
+          transform: outputScale !== 1 ? [outputScale, 0, 0, outputScale, 0, 0] : null
+        }).promise;
+
+        // Add clickable link overlays aligned to PDF URI annotations
+        var annotations = await page.getAnnotations();
+        annotations.forEach(function (annot) {
+          if (annot.subtype === "Link" && annot.url && isSafeHref(annot.url)) {
+            var rect = viewport.convertToViewportRectangle(annot.rect);
+            var left = Math.min(rect[0], rect[2]);
+            var top = Math.min(rect[1], rect[3]);
+            var width = Math.abs(rect[2] - rect[0]);
+            var height = Math.abs(rect[3] - rect[1]);
+
+            var link = document.createElement("a");
+            link.className = "cv-link-overlay";
+            link.href = annot.url;
+            if (!/^mailto:/i.test(annot.url)) {
+              link.target = "_blank";
+              link.rel = "noopener noreferrer";
+            }
+            link.style.left = (left / viewport.width) * 100 + "%";
+            link.style.top = (top / viewport.height) * 100 + "%";
+            link.style.width = (width / viewport.width) * 100 + "%";
+            link.style.height = (height / viewport.height) * 100 + "%";
+            pageWrap.appendChild(link);
+          }
+        });
+
+        pagesEl.appendChild(pageWrap);
+      }
+    } catch (err) {
+      statusEl.textContent = "Unable to preview PDF inline. Please use the download link above.";
+    }
+  }
+
+  function maybeRender() {
+    if (isIOS || mq.matches) {
+      renderPdf();
+    }
+  }
+
+  maybeRender();
+  if (mq.addEventListener) {
+    mq.addEventListener("change", maybeRender);
+  }
+})();
+</script>

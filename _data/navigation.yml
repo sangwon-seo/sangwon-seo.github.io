@@ -1,0 +1,6 @@
+- name: CV
+  # link: https://www.overleaf.com/read/srgdswvrdnht
+  link: /cv
+  # newtab: true
+- name: Posts
+  link: /posts
